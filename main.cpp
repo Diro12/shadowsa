@@ -20,7 +20,7 @@ extern "C" {
 
     __attribute__((visibility("default")))
     const char* GetAMLModVersion() {
-        return "0.2.0-alpha";
+        return "0.2.1-alpha";
     }
 
     __attribute__((visibility("default")))
@@ -43,8 +43,10 @@ struct ShadowConfig {
 
 ShadowConfig g_cfg;
 
-// Lokasi default config (cek AML configs dulu, lalu folder files GTA SA)
+// Prioritas path: Android_unprotected -> Android/data standar -> /sdcard
 const char* kConfigPaths[] = {
+    "/storage/emulated/0/Android_unprotected/data/com.rockstargames.gtasa/configs/shadowsa.ini",
+    "/storage/emulated/0/Android_unprotected/data/com.rockstargames.gtasa/files/shadowsa.ini",
     "/storage/emulated/0/Android/data/com.rockstargames.gtasa/configs/shadowsa.ini",
     "/storage/emulated/0/Android/data/com.rockstargames.gtasa/files/shadowsa.ini",
     "/sdcard/shadowsa.ini"
@@ -57,7 +59,16 @@ std::string Trim(const std::string& s) {
     return s.substr(start, end - start + 1);
 }
 
+void EnsureParentDir(const char* filepath) {
+    std::string p(filepath);
+    size_t slash = p.find_last_of('/');
+    if (slash == std::string::npos) return;
+    std::string dir = p.substr(0, slash);
+    mkdir(dir.c_str(), 0775);
+}
+
 void WriteDefaultConfig(const char* path) {
+    EnsureParentDir(path);
     FILE* fp = std::fopen(path, "w");
     if (!fp) {
         LOGW("Failed to create config at: %s", path);
@@ -131,8 +142,9 @@ void LoadOrCreateConfig() {
         }
     }
 
-    // Jika belum ada, buat file config default di lokasi yang bisa ditulis
+    // Jika belum ada, buat file config default di lokasi pertama yang bisa ditulis
     for (const char* path : kConfigPaths) {
+        EnsureParentDir(path);
         FILE* test = std::fopen(path, "w");
         if (test) {
             std::fclose(test);
