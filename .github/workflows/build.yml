@@ -1,4 +1,4 @@
-name: Build GTA SA Dynamic Shadow 64-bit
+ name: Build GTA SA Dynamic Shadow 64-bit
 
 on:
   workflow_dispatch:
@@ -25,25 +25,60 @@ jobs:
 
           if [ -z "$NDK_DIR" ] || [ ! -x "$NDK_DIR/ndk-build" ]; then
             yes | sdkmanager --licenses >/dev/null || true
-            sdkmanager --install "ndk;26.3.11579264"
-            NDK_DIR="$ANDROID_HOME/ndk/26.3.11579264"
+            sdkmanager --install "ndk;27.3.13750724"
+            NDK_DIR="$ANDROID_HOME/ndk/27.3.13750724"
           fi
 
           echo "Using NDK: $NDK_DIR"
           echo "NDK_DIR=$NDK_DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Build with ndk-build
+      - name: Verify repo files & build with ndk-build
         run: |
-          "${{ steps.ndk.outputs.NDK_DIR }}/ndk-build" \
-            NDK_PROJECT_PATH=. \
-            APP_BUILD_SCRIPT=jni/Android.mk \
-            NDK_APPLICATION_MK=jni/Application.mk \
-            NDK_LIBS_OUT=out/libs \
-            NDK_OUT=out/obj -j$(nproc)
+          set -e
+          echo "=== Repo tree ==="
+          find . -maxdepth 4 -not -path '*/.*' | sort
+
+          MK_FILE=""
+          if [ -f "jni/Android.mk" ]; then
+            MK_FILE="jni/Android.mk"
+          elif [ -f "Android.mk" ]; then
+            MK_FILE="Android.mk"
+          else
+            MK_FILE=$(find . -maxdepth 3 -name "Android.mk" | head -n 1 || true)
+          fi
+
+          if [ -z "$MK_FILE" ]; then
+            echo "ERROR: Android.mk tidak ditemukan di repo!"
+            exit 1
+          fi
+
+          SRC_DIR="$(dirname "$MK_FILE")"
+          APP_MK=""
+          if [ -f "$SRC_DIR/Application.mk" ]; then
+            APP_MK="$SRC_DIR/Application.mk"
+          elif [ -f "jni/Application.mk" ]; then
+            APP_MK="jni/Application.mk"
+          fi
+
+          echo "Using MK_FILE=$MK_FILE | SRC_DIR=$SRC_DIR | APP_MK=${APP_MK:-none}"
+
+          CMD=(
+            "${{ steps.ndk.outputs.NDK_DIR }}/ndk-build"
+            "NDK_PROJECT_PATH=$SRC_DIR"
+            "APP_BUILD_SCRIPT=$(realpath "$MK_FILE")"
+            "NDK_LIBS_OUT=$(pwd)/out/libs"
+            "NDK_OUT=$(pwd)/out/obj"
+            "-j$(nproc)"
+          )
+
+          if [ -n "$APP_MK" ]; then
+            CMD+=("NDK_APPLICATION_MK=$(realpath "$APP_MK")")
+          fi
+
+          "${CMD[@]}"
 
       - name: Upload plugin artifact
         uses: actions/upload-artifact@v4
         with:
           name: libdynshadow64bit-arm64
           path: out/libs/arm64-v8a/libdynshadow64bit.so
-
