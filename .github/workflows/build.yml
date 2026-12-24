@@ -1,9 +1,11 @@
- name: Build GTA SA Dynamic Shadow 64-bit
+name: Build GTA SA Dynamic Shadow 64-bit
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
 
 jobs:
   build:
@@ -12,7 +14,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Locate or install Android NDK
+      - name: Locate Android NDK
         id: ndk
         run: |
           set -e
@@ -22,22 +24,17 @@ jobs:
           elif [ -d "$ANDROID_HOME/ndk" ]; then
             NDK_DIR=$(ls -d "$ANDROID_HOME/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
           fi
-
           if [ -z "$NDK_DIR" ] || [ ! -x "$NDK_DIR/ndk-build" ]; then
             yes | sdkmanager --licenses >/dev/null || true
             sdkmanager --install "ndk;27.3.13750724"
             NDK_DIR="$ANDROID_HOME/ndk/27.3.13750724"
           fi
-
-          echo "Using NDK: $NDK_DIR"
           echo "NDK_DIR=$NDK_DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Verify repo files & build with ndk-build
+      - name: Find Android.mk and build
         run: |
           set -e
-          echo "=== Repo tree ==="
           find . -maxdepth 4 -not -path '*/.*' | sort
-
           MK_FILE=""
           if [ -f "jni/Android.mk" ]; then
             MK_FILE="jni/Android.mk"
@@ -46,12 +43,10 @@ jobs:
           else
             MK_FILE=$(find . -maxdepth 3 -name "Android.mk" | head -n 1 || true)
           fi
-
           if [ -z "$MK_FILE" ]; then
-            echo "ERROR: Android.mk tidak ditemukan di repo!"
+            echo "ERROR: Android.mk not found"
             exit 1
           fi
-
           SRC_DIR="$(dirname "$MK_FILE")"
           APP_MK=""
           if [ -f "$SRC_DIR/Application.mk" ]; then
@@ -59,9 +54,6 @@ jobs:
           elif [ -f "jni/Application.mk" ]; then
             APP_MK="jni/Application.mk"
           fi
-
-          echo "Using MK_FILE=$MK_FILE | SRC_DIR=$SRC_DIR | APP_MK=${APP_MK:-none}"
-
           CMD=(
             "${{ steps.ndk.outputs.NDK_DIR }}/ndk-build"
             "NDK_PROJECT_PATH=$SRC_DIR"
@@ -70,11 +62,9 @@ jobs:
             "NDK_OUT=$(pwd)/out/obj"
             "-j$(nproc)"
           )
-
           if [ -n "$APP_MK" ]; then
             CMD+=("NDK_APPLICATION_MK=$(realpath "$APP_MK")")
           fi
-
           "${CMD[@]}"
 
       - name: Upload plugin artifact
